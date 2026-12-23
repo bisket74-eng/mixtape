@@ -41,7 +41,7 @@
     display:flex;
     flex-direction:column;
     align-items:center;
-    padding:20px 14px 40px;
+    padding:6px 14px 24px;
     overflow-x:hidden;
   }
 
@@ -50,14 +50,16 @@
     width:100%;
     max-width:420px;
     display:flex;
-    justify-content:space-between;
+    justify-content:center;
     align-items:center;
-    margin-bottom:18px;
+    position:relative;
+    margin-bottom:7px;
+    min-height:28px;
   }
   .brand{
     font-family:'Special Elite', monospace;
-    font-size:14px;
-    letter-spacing:1px;
+    font-size:16px;
+    letter-spacing:1.5px;
     color:#3c3d39;
   }
   .icon-btn{
@@ -182,10 +184,14 @@
 
   .brand-strip{
     display:flex;
-    justify-content:space-between;
+    justify-content:flex-end;
     align-items:center;
     margin-bottom:3%;
     padding:0 1%;
+  }
+  .brand-strip .icon-btn{
+    width:34px;height:34px;
+    flex:0 0 auto;
   }
   .brand-strip .logo{
     font-family:'Special Elite', monospace;
@@ -615,8 +621,7 @@
 <body>
 
   <div class="topbar">
-    <div class="brand">◆ MIXTAPE</div>
-    <button class="icon-btn" id="settingsGear" title="Settings">⚙</button>
+    <div class="brand">MIXTAPE</div>
   </div>
 
   <!-- LOGIN -->
@@ -639,8 +644,7 @@
   <div id="app">
     <div class="recorder">
       <div class="brand-strip">
-        <span class="logo">MIXTAPE</span>
-        <span class="fm">REC · PLAY</span>
+        <button class="icon-btn" id="settingsGear" title="Settings" aria-label="Settings">⚙</button>
       </div>
       <div class="grille"></div>
 
