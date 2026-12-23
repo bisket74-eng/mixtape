@@ -1566,17 +1566,84 @@
     if(!state){ if(list.length) playFromIndex(0); return; }
     player.togglePlay();
   });
-  document.getElementById("ffBtn").addEventListener("click", ()=>{
-    playTapeWhir(false);
-    flashReels(true, 'spin-fast');
-    if(currentIndex < currentTape.tracks.length - 1){ playFromIndex(currentIndex + 1); }
-  });
-  document.getElementById("rewindBtn").addEventListener("click", ()=>{
-    playTapeWhir(true);
-    flashReels(true, 'spin-rev');
-    if(currentIndex > 0){ playFromIndex(currentIndex - 1); }
-    else if(currentIndex === 0){ playFromIndex(0); }
-  });
+  // A quick tap changes tracks; holding either key scrubs within the current song.
+  let transportHoldTimer = null;
+  let transportSeekTimer = null;
+  let transportWhirTimer = null;
+  let transportDirection = 0;
+  let transportHeld = false;
+  let transportPointerId = null;
+
+  async function seekWithinCurrentTrack(direction){
+    const track = currentTape.tracks[currentIndex];
+    if(!track) return;
+    if(track.type === "voice"){
+      if(localAudio && Number.isFinite(localAudio.duration)){
+        localAudio.currentTime = Math.max(0, Math.min(localAudio.duration, localAudio.currentTime + direction * 5));
+      }
+      return;
+    }
+    if(!player) return;
+    try{
+      const state = await player.getCurrentState();
+      if(!state) return;
+      const nextPosition = Math.max(0, Math.min(state.duration, state.position + direction * 5000));
+      await player.seek(nextPosition);
+    }catch(e){ console.warn("Could not seek within track",e); }
+  }
+
+  function stopTransportHold(){
+    if(transportHoldTimer){ clearTimeout(transportHoldTimer); transportHoldTimer=null; }
+    if(transportSeekTimer){ clearInterval(transportSeekTimer); transportSeekTimer=null; }
+    if(transportWhirTimer){ clearInterval(transportWhirTimer); transportWhirTimer=null; }
+    if(transportHeld){
+      transportHeld=false;
+      flashReels(false);
+    }
+    transportDirection=0;
+    transportPointerId=null;
+  }
+
+  function bindTransportButton(id,direction){
+    const button=document.getElementById(id);
+    button.style.touchAction="none";
+    button.addEventListener("pointerdown",(e)=>{
+      if(e.button!==undefined && e.button!==0) return;
+      e.preventDefault();
+      if(transportPointerId!==null) stopTransportHold();
+      transportPointerId=e.pointerId;
+      transportDirection=direction;
+      try{ button.setPointerCapture(e.pointerId); }catch(err){}
+      transportHeld=false;
+      transportHoldTimer=setTimeout(()=>{
+        transportHeld=true;
+        flashReels(true,direction>0?'spin-fast':'spin-rev');
+        seekWithinCurrentTrack(direction);
+        transportSeekTimer=setInterval(()=>seekWithinCurrentTrack(direction),350);
+        playTapeWhir(direction<0);
+        transportWhirTimer=setInterval(()=>playTapeWhir(direction<0),650);
+      },280);
+    });
+    const finish=(e)=>{
+      if(transportPointerId===null || (e.pointerId!==undefined && e.pointerId!==transportPointerId)) return;
+      const wasHeld=transportHeld;
+      stopTransportHold();
+      if(!wasHeld){
+        playTapeWhir(direction<0);
+        if(direction>0){
+          if(currentIndex<currentTape.tracks.length-1) playFromIndex(currentIndex+1);
+        }else{
+          if(currentIndex>0) playFromIndex(currentIndex-1);
+          else if(currentIndex===0) playFromIndex(0);
+        }
+      }
+    };
+    button.addEventListener("pointerup",finish);
+    button.addEventListener("pointercancel",stopTransportHold);
+    button.addEventListener("lostpointercapture",stopTransportHold);
+  }
+  bindTransportButton("ffBtn",1);
+  bindTransportButton("rewindBtn",-1);
   document.getElementById("stopBtn").addEventListener("click", ()=>{
     playStopClick();
     if(player){ player.pause(); }
