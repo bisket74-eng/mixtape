@@ -614,6 +614,12 @@
     background:var(--rust); color:#fff; border:none;
     width:44px; border-radius:10px; font-size:17px; cursor:pointer;
   }
+  .suggest-btn{
+    display:block; width:100%; margin:0 0 9px; padding:9px 12px;
+    border:1px solid #b9aa8f; border-radius:9px; background:#eee4cf;
+    color:#514331; font:600 12px 'Work Sans',sans-serif; cursor:pointer;
+  }
+  .suggest-btn:active{transform:scale(.99);}
   .search-results{ overflow-y:auto; flex:1; }
   .result-row{ display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid #00000012; }
   .result-row img{ width:42px; height:42px; border-radius:5px; flex-shrink:0; background:#ddd; }
@@ -761,6 +767,7 @@
           <input type="search" enterkeyhint="search" class="search-input" id="searchInput" placeholder="song or artist...">
           <button class="search-go" id="searchGo">🔍</button>
         </div>
+        <button class="suggest-btn" id="suggestBtn" type="button">✨ Find similar songs</button>
         <div class="search-results" id="searchResults"></div>
       </div>
 
@@ -1358,6 +1365,7 @@
     runSearch(q);
   }
   document.getElementById("searchGo").addEventListener("click", ()=>{  doSearchNow(); });
+  document.getElementById("suggestBtn").addEventListener("click", suggestSimilarSongs);
   searchInput.addEventListener("keydown", (e)=>{
     if(e.key === "Enter"){ e.preventDefault(); doSearchNow(); }
   });
@@ -1368,6 +1376,68 @@
     if(!q){ searchResults.innerHTML = ""; return; }
     searchDebounce = setTimeout(()=>runSearch(q), 450);
   });
+
+  async function suggestSimilarSongs(){
+    const list = currentTape.tracks.filter(t=>t.type === "spotify");
+    if(!list.length){
+      searchResults.innerHTML = '<div class="no-results">add a Spotify song first and I can find similar music.</div>';
+      return;
+    }
+    const btn = document.getElementById("suggestBtn");
+    btn.disabled = true;
+    btn.textContent = "Finding songs…";
+    searchResults.innerHTML = '<div class="no-results">looking at your tape and latest song…</div>';
+    try{
+      const token = await getValidToken();
+      if(!token) throw new Error("not signed in to Spotify. Reconnect from ⚙ settings.");
+      const latest = list[list.length-1];
+      const artistNames = [];
+      const addArtists = value => String(value || "").split(",").map(a=>a.trim()).filter(Boolean).forEach(a=>{
+        if(!artistNames.some(x=>x.toLowerCase()===a.toLowerCase())) artistNames.push(a);
+      });
+      addArtists(latest.artist);
+      list.slice().reverse().forEach(t=>addArtists(t.artist));
+      const existing = new Set(currentTape.tracks.map(t=>t.uri).filter(Boolean));
+      const found = new Map();
+      for(const artist of artistNames.slice(0,4)){
+        const qs = "q=" + encodeURIComponent('artist:"' + artist + '"') + "&type=track&limit=10";
+        const res = await fetch("https://api.spotify.com/v1/search?" + qs,{headers:{Authorization:"Bearer "+token}});
+        if(!res.ok) continue;
+        const data = await res.json();
+        for(const track of ((data.tracks && data.tracks.items) || [])){
+          if(!existing.has(track.uri) && !found.has(track.uri)) found.set(track.uri,track);
+        }
+        if(found.size>=10) break;
+      }
+      const items = Array.from(found.values()).slice(0,10);
+      if(!items.length){
+        searchResults.innerHTML = '<div class="no-results">no new matches found. Try adding another artist to your tape.</div>';
+        return;
+      }
+      searchResults.innerHTML = '<div class="no-results" style="padding:5px 4px;">picked from artists across your tape, starting with your latest song</div>' + items.map(t=>{
+        const img = (t.album.images && t.album.images.length ? t.album.images[t.album.images.length-1].url : "") || "";
+        return `<div class="result-row">
+          <img src="${img}" alt="">
+          <div class="result-info"><div class="result-title">${escapeHtml(t.name)}</div>
+          <div class="result-artist">${escapeHtml(t.artists.map(a=>a.name).join(", "))}</div></div>
+          <button class="add-btn" data-uri="${t.uri}" data-name="${escapeHtml(t.name)}" data-artist="${escapeHtml(t.artists.map(a=>a.name).join(", "))}">+</button>
+        </div>`;
+      }).join("");
+      searchResults.querySelectorAll(".add-btn").forEach(addBtn=>{
+        addBtn.addEventListener("click",e=>{
+          const uri=e.currentTarget.dataset.uri;
+          currentTape.tracks.push({type:"spotify",uri,name:e.currentTarget.dataset.name,artist:e.currentTarget.dataset.artist});
+          persistCurrentTape(); renderTracks(); renderShelf(); addToSpotifyPlaylist(uri);
+          closeSheet(); flashReels(true);
+        });
+      });
+    }catch(e){
+      searchResults.innerHTML = '<div class="no-results">' + escapeHtml(String(e.message||e)) + '</div>';
+    }finally{
+      btn.disabled = false;
+      btn.textContent = "✨ Find similar songs";
+    }
+  }
 
   async function runSearch(q){
     searchResults.innerHTML = '<div class="no-results">searching…</div>';
