@@ -462,7 +462,8 @@
     background:linear-gradient(90deg,#f6d78c,#edc66e);
     box-shadow:inset 3px 0 #c1502e;
   }
-  .track-row{cursor:pointer; touch-action:pan-y; user-select:none;}
+  .track-row{cursor:pointer; touch-action:pan-y; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
+  .track-row *{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
   .track-row.is-expanded{align-items:flex-start; min-height:48px; background:#f4e4bd; z-index:2;}
   .track-row.is-expanded .track-title{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.12;}
   .track-row.is-dragging{opacity:.45; outline:1px dashed #8f3418;}
@@ -1416,6 +1417,7 @@
     searchDebounce = setTimeout(()=>runSearch(q), 450);
   });
 
+  let recentSuggestionUris = new Set();
   async function suggestSimilarSongs(){
     const list = currentTape.tracks.filter(t=>t.type === "spotify");
     if(!list.length){
@@ -1436,19 +1438,40 @@
       });
       addArtists(latest.artist);
       list.slice().reverse().forEach(t=>addArtists(t.artist));
+      // Shuffle the artist order and sample deeper pages so every request can surface a different mix.
+      for(let i=artistNames.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [artistNames[i],artistNames[j]]=[artistNames[j],artistNames[i]];
+      }
       const existing = new Set(currentTape.tracks.map(t=>t.uri).filter(Boolean));
       const found = new Map();
-      for(const artist of artistNames.slice(0,4)){
-        const qs = "q=" + encodeURIComponent('artist:"' + artist + '"') + "&type=track&limit=10";
+      for(const artist of artistNames.slice(0,Math.min(8,artistNames.length))){
+        const offset=Math.floor(Math.random()*4)*10;
+        const qs = "q=" + encodeURIComponent('artist:"' + artist + '"') + "&type=track&limit=10&offset=" + offset;
         const res = await fetch("https://api.spotify.com/v1/search?" + qs,{headers:{Authorization:"Bearer "+token}});
         if(!res.ok) continue;
         const data = await res.json();
-        for(const track of ((data.tracks && data.tracks.items) || [])){
-          if(!existing.has(track.uri) && !found.has(track.uri)) found.set(track.uri,track);
+        const artistTracks=((data.tracks && data.tracks.items) || []).slice();
+        for(let i=artistTracks.length-1;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [artistTracks[i],artistTracks[j]]=[artistTracks[j],artistTracks[i]];
         }
-        if(found.size>=10) break;
+        for(const track of artistTracks){
+          if(!existing.has(track.uri) && !recentSuggestionUris.has(track.uri) && !found.has(track.uri)) found.set(track.uri,track);
+        }
       }
-      const items = Array.from(found.values()).slice(0,10);
+      let items = Array.from(found.values());
+      for(let i=items.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [items[i],items[j]]=[items[j],items[i]];
+      }
+      items=items.slice(0,10);
+      if(items.length<10){
+        // If a few tracks were skipped as recently shown, allow those as a fallback rather than repeating a tiny list.
+        const fallback=Array.from(found.values()).filter(t=>!items.some(x=>x.uri===t.uri));
+        items=items.concat(fallback.slice(0,10-items.length));
+      }
+      recentSuggestionUris=new Set(items.map(t=>t.uri));
       if(!items.length){
         searchResults.innerHTML = '<div class="no-results">no new matches found. Try adding another artist to your tape.</div>';
         return;
