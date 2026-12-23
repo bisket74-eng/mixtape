@@ -462,6 +462,10 @@
     background:linear-gradient(90deg,#f6d78c,#edc66e);
     box-shadow:inset 3px 0 #c1502e;
   }
+  .track-row{cursor:pointer; touch-action:pan-y; user-select:none;}
+  .track-row.is-expanded{align-items:flex-start; min-height:48px; background:#f4e4bd; z-index:2;}
+  .track-row.is-expanded .track-title{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.12;}
+  .track-row.is-dragging{opacity:.45; outline:1px dashed #8f3418;}
   .track-num{
     font-family:'Caveat',cursive; color:#8a7050;
     font-size:14px; width:15px; flex-shrink:0;
@@ -1152,12 +1156,12 @@
         ? (t.name || "Voice Memo") + " — " + (t.artist || "recorded live")
         : (t.name || "Untitled") + " — " + (t.artist || "Unknown artist");
       columns[col].push(`
-        <div class="track-row ${playing?'is-playing':''}">
+        <div class="track-row ${playing?'is-playing':''}" data-i="${i}" title="${escapeHtml(displayText)}">
           <span class="track-num">${String(i+1).padStart(2,"0")}</span>
           <div class="track-info">
             <div class="track-title">${escapeHtml(displayText)}</div>
           </div>
-          ${t.type==='voice' ? `<button class="track-play" data-i="${i}" aria-label="Play voice memo">▶</button>` : ''}
+          ${t.type==='voice' ? `<span class="voice-tag">VOICE</span>` : ''}
           <button class="track-remove" data-i="${i}" aria-label="Remove track">✕</button>
         </div>
       `);
@@ -1170,6 +1174,43 @@
     }
     el.innerHTML = `<div class="track-columns">${columns.map((items)=>'<div class="track-column">'+items.join("")+'</div>').join("")}</div>`;
     document.getElementById("counter").textContent = String(list.length * 37).padStart(3,"0");
+    el.querySelectorAll(".track-row[data-i]").forEach(row=>{
+      let holdTimer=null, held=false, startY=0, startX=0, pointerId=null;
+      const clearHold=()=>{ if(holdTimer){clearTimeout(holdTimer);holdTimer=null;} };
+      row.addEventListener("pointerdown",e=>{
+        if(e.target.closest("button")) return;
+        pointerId=e.pointerId; startY=e.clientY; startX=e.clientX; held=false;
+        holdTimer=setTimeout(()=>{
+          held=true; row.classList.add("is-expanded","is-dragging");
+          try{row.setPointerCapture(pointerId);}catch(err){}
+        },450);
+      });
+      row.addEventListener("pointermove",e=>{
+        if(pointerId!==e.pointerId) return;
+        if(!held && Math.hypot(e.clientX-startX,e.clientY-startY)>10){clearHold();return;}
+        if(!held) return;
+        const target=document.elementFromPoint(e.clientX,e.clientY)?.closest(".track-row[data-i]");
+        if(target && target!==row){
+          const from=Number(row.dataset.i), to=Number(target.dataset.i);
+          if(Number.isInteger(from)&&Number.isInteger(to)&&from!==to){
+            const moved=currentTape.tracks.splice(from,1)[0];
+            currentTape.tracks.splice(to,0,moved);
+            if(currentIndex===from) currentIndex=to;
+            else if(from<currentIndex&&to>=currentIndex) currentIndex--;
+            else if(from>currentIndex&&to<=currentIndex) currentIndex++;
+            persistCurrentTape(); renderTracks();
+          }
+        }
+      });
+      row.addEventListener("pointerup",e=>{
+        clearHold();
+        if(pointerId!==e.pointerId) return;
+        if(!held) playFromIndex(Number(row.dataset.i));
+        pointerId=null;
+      });
+      row.addEventListener("pointercancel",()=>{clearHold();pointerId=null;});
+      row.addEventListener("lostpointercapture",()=>{row.classList.remove("is-expanded","is-dragging");});
+    });
     el.querySelectorAll(".track-remove").forEach(btn=>{
       btn.addEventListener("click", (e)=>{
         pendingDeleteTrackIndex = Number(e.currentTarget.dataset.i);
@@ -1272,8 +1313,12 @@
   }
 
   function playVoiceMemo(t){
-    if(localAudio){ localAudio.pause(); }
+    if(player){ player.pause().catch(()=>{}); }
+    if(localAudio){ localAudio.pause(); localAudio.currentTime=0; }
     localAudio = new Audio(t.dataUrl);
+    localAudio.onended = ()=>{ isPlaying=false; updatePlayIcon(); };
+    localAudio.onplay = ()=>{ isPlaying=true; updatePlayIcon(); };
+    localAudio.onpause = ()=>{ isPlaying=false; updatePlayIcon(); };
     localAudio.play();
     currentIndex = currentTape.tracks.indexOf(t);
     renderTracks();
@@ -1647,9 +1692,13 @@
   async function playFromIndex(i){
     const list = currentTape.tracks;
     if(i<0 || i>=list.length) return;
+    const t = list[i];
+    // Never let the Spotify deck and a local voice memo run together.
+    if(localAudio){ localAudio.pause(); localAudio.currentTime=0; localAudio=null; }
+    if(player){ try{ await player.pause(); }catch(e){} }
+    isPlaying = false;
     currentIndex = i;
     renderTracks();
-    const t = list[i];
     if(t.type === "voice"){ playVoiceMemo(t); return; }
     if(!deviceId) return;
     const token = await getValidToken();
