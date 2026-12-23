@@ -171,7 +171,7 @@
       0 20px 34px -14px rgba(0,0,0,0.55),
       inset 0 1px 0 rgba(255,255,255,0.5),
       inset 0 -2px 0 rgba(0,0,0,0.08);
-    padding:5% 5.5% 4%;
+    padding:2.5% 5.5% 4%;
     position:relative;
   }
   .recorder::before{
@@ -186,9 +186,10 @@
     display:flex;
     justify-content:flex-end;
     align-items:center;
-    margin-bottom:3%;
+    margin-bottom:1.5%;
     padding:0 1%;
   }
+  .brand-strip .icon-btn{ margin-right:10px; }
   .brand-strip .icon-btn{
     width:34px;height:34px;
     flex:0 0 auto;
@@ -239,7 +240,7 @@
     background:
       linear-gradient(180deg, var(--label-paper) 0%, var(--label-shadow) 100%);
     border-radius:6px;
-    padding:4% 5% 3%;
+    padding:3% 5% 2%;
     box-shadow: inset 0 0 0 1px #b8a578, inset 0 -3px 6px -2px #00000022;
     display:flex;
     flex-direction:column;
@@ -274,12 +275,14 @@
     color:#2b2016;
     font-size:clamp(25px,7.8vw,38px);
     line-height:1.15;
-    padding:2% 0 0;
+    padding:0.5% 0 0;
+    height:1.2em;
+    min-height:1.2em;
     text-align:center;
   }
   .handwritten-input::placeholder{ color:#8a7860; opacity:0.65; }
   .label-lines{
-    margin-top:6%;
+    margin-top:3%;
     height:1px;
     background-image: linear-gradient(90deg, #b8a578 60%, transparent 0);
     background-size: 8px 1px;
@@ -473,10 +476,7 @@
     font-family:'Caveat',cursive; font-size:18px; line-height:1;
     color:#2b2016; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
-  .track-artist{
-    font-family:'Caveat',cursive; font-size:13px; line-height:1;
-    color:#766044; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
-  }
+  .track-artist{ display:none; }
   .track-play{ background:none; border:none; color:#8f3418; font-size:13px; cursor:pointer; padding:0 2px; }
   .track-remove{ background:none; border:none; color:#8a7050; font-size:13px; cursor:pointer; padding:0 2px; }
   .empty-tape{
@@ -1066,27 +1066,28 @@
     const columns = [[],[]];
     list.forEach((t,i)=>{
       const playing = i === currentIndex;
-      columns[i < Math.ceil(list.length/2) ? 0 : 1].push(`
+      const col = i < 6 ? 0 : 1;
+      const displayText = t.type === "voice"
+        ? (t.name || "Voice Memo") + " — " + (t.artist || "recorded live")
+        : (t.name || "Untitled") + " — " + (t.artist || "Unknown artist");
+      columns[col].push(`
         <div class="track-row ${playing?'is-playing':''}">
           <span class="track-num">${String(i+1).padStart(2,"0")}</span>
           <div class="track-info">
-            <div class="track-title">${escapeHtml(t.name)}${t.type==='voice' ? ' · VOICE' : ''}</div>
-            <div class="track-artist">${escapeHtml(t.artist)}</div>
+            <div class="track-title">${escapeHtml(displayText)}</div>
           </div>
           ${t.type==='voice' ? `<button class="track-play" data-i="${i}" aria-label="Play voice memo">▶</button>` : ''}
           <button class="track-remove" data-i="${i}" aria-label="Remove track">✕</button>
         </div>
       `);
     });
-    const emptyMessage = list.length === 0
-      ? '<div class="empty-tape">Your handwritten track list will appear here.</div>' : '';
     const slots = 6;
     for(let col=0;col<2;col++){
-      while(columns[col].length < slots && list.length === 0){
-        columns[col].push('<div class="track-row" aria-hidden="true"><span class="track-num">&nbsp;</span><div class="track-info"><div class="track-title">&nbsp;</div><div class="track-artist">&nbsp;</div></div></div>');
+      while(columns[col].length < slots){
+        columns[col].push('<div class="track-row" aria-hidden="true"><span class="track-num">&nbsp;</span><div class="track-info"><div class="track-title">&nbsp;</div></div></div>');
       }
     }
-    el.innerHTML = `<div class="track-columns">${columns.map((items)=>'<div class="track-column">'+items.join("")+'</div>').join("")}${emptyMessage}</div>`;
+    el.innerHTML = `<div class="track-columns">${columns.map((items)=>'<div class="track-column">'+items.join("")+'</div>').join("")}</div>`;
     document.getElementById("counter").textContent = String(list.length * 37).padStart(3,"0");
     el.querySelectorAll(".track-remove").forEach(btn=>{
       btn.addEventListener("click", (e)=>{
@@ -1138,8 +1139,7 @@
   function showTapeTracks(){
     document.getElementById("tapeShelfView").style.display = "none";
     document.getElementById("tapeTrackView").style.display = "block";
-    const label = (currentTape.title && currentTape.title.trim()) || "untitled tape";
-    document.getElementById("tracklistHeading").textContent = "TRACKLIST · " + label;
+    document.getElementById("tracklistHeading").textContent = "TRACK LIST";
   }
   document.getElementById("backToTapes").addEventListener("click", ()=>{
     playMechClunk();
