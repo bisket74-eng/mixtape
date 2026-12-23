@@ -1208,7 +1208,7 @@
       const playing = i === currentIndex;
       const col = i < 6 ? 0 : 1;
       const displayText = t.type === "voice"
-        ? (t.name || "Voice Memo") + " — " + (t.artist || "recorded live")
+        ? (t.name || "Voice Memo")
         : (t.name || "Untitled") + " — " + (t.artist || "Unknown artist");
       columns[col].push(`
         <div class="track-row ${playing?'is-playing':''}" data-i="${i}" title="${escapeHtml(displayText)}">
@@ -1216,7 +1216,6 @@
           <div class="track-info">
             <div class="track-title">${escapeHtml(displayText)}</div>
           </div>
-          ${t.type==='voice' ? `<span class="voice-tag">VOICE</span>` : ''}
           <button class="track-remove" data-i="${i}" aria-label="Remove track">✕</button>
         </div>
       `);
