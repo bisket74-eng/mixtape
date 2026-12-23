@@ -184,11 +184,17 @@
   }
   .brand-strip .icon-btn{
     position:absolute;
-    right:1%;
+    right:calc(1% + 10px);
     top:4px;
     width:34px;height:34px;
     flex:0 0 auto;
   }
+  .backup-tools{display:flex;gap:8px;margin-top:14px;}
+  .backup-tools button{
+    flex:1;padding:10px 8px;border:1px solid #a99a7c;border-radius:8px;
+    background:#eee4cf;color:#514331;font:600 12px 'Work Sans',sans-serif;cursor:pointer;
+  }
+  .backup-note{margin-top:7px;font-size:10px;color:var(--muted-on-plastic);text-align:center;}
   .brand-strip .logo{
     font-family:'Special Elite', monospace;
     font-weight:700;
@@ -667,6 +673,12 @@
       <input type="text" id="clientIdInput" placeholder="paste your Spotify Client ID">
       <div class="redirect-hint" id="redirectHint"></div>
       <button class="save-settings" id="saveSettings">Save</button>
+      <div class="backup-tools">
+        <button type="button" id="backupBtn">Back up tapes</button>
+        <button type="button" id="restoreBtn">Restore backup</button>
+        <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+      </div>
+      <div class="backup-note">Backup includes all tapes and voice recordings.</div>
     </div>
   </div>
 
@@ -926,6 +938,48 @@
     localStorage.removeItem(LS_REFRESH);
     localStorage.removeItem(LS_EXPIRES);
     updateConnectionStatus();
+  });
+
+  document.getElementById("backupBtn").addEventListener("click", ()=>{
+    const backup = {
+      app:"Mixtape",
+      formatVersion:1,
+      exportedAt:new Date().toISOString(),
+      currentTapeId:currentTape ? currentTape.id : (localStorage.getItem(LS_CURRENT_ID)||null),
+      library:library
+    };
+    const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="mixtape-backup-"+new Date().toISOString().slice(0,10)+".json";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  const restoreFile=document.getElementById("restoreFile");
+  document.getElementById("restoreBtn").addEventListener("click",()=>restoreFile.click());
+  restoreFile.addEventListener("change",async ()=>{
+    const file=restoreFile.files && restoreFile.files[0];
+    if(!file) return;
+    try{
+      const backup=JSON.parse(await file.text());
+      if(!backup || backup.app!=="Mixtape" || !Array.isArray(backup.library) ||
+         !backup.library.every(t=>t && typeof t.id==="string" && Array.isArray(t.tracks))){
+        throw new Error("That file doesn't look like a Mixtape backup.");
+      }
+      if(!confirm("Restore this backup? Your current tapes will be replaced.")) return;
+      saveLibrary(backup.library);
+      const restoredId=backup.currentTapeId && backup.library.some(t=>t.id===backup.currentTapeId)
+        ? backup.currentTapeId : (backup.library[backup.library.length-1]?.id || "");
+      if(restoredId) localStorage.setItem(LS_CURRENT_ID,restoredId);
+      else localStorage.removeItem(LS_CURRENT_ID);
+      alert("Backup restored. Mixtape will reload.");
+      window.location.reload();
+    }catch(err){
+      alert(err.message || "Couldn't read that backup file.");
+    }finally{
+      restoreFile.value="";
+    }
   });
   async function updateConnectionStatus(){
     const statusEl = document.getElementById("connectionStatus");
