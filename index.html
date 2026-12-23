@@ -973,14 +973,41 @@
   let library = loadLibrary();
 
   function migrateLegacyIfNeeded(){
-    if(library.length > 0) return;
-    const legacyTracks = JSON.parse(localStorage.getItem(LEGACY_TRACKS) || "[]");
+    let legacyTracks = [];
+    try{ legacyTracks = JSON.parse(localStorage.getItem(LEGACY_TRACKS) || "[]"); }
+    catch(e){ legacyTracks = []; }
+    if(!Array.isArray(legacyTracks)) legacyTracks = [];
     const legacyTitle = localStorage.getItem(LEGACY_TITLE) || "";
     const legacyPlaylist = localStorage.getItem(LEGACY_PLAYLIST) || null;
-    if(legacyTracks.length || legacyTitle){
-      const id = "tape_" + Date.now();
-      library.push({ id, title: legacyTitle, tracks: legacyTracks, playlistId: legacyPlaylist, updatedAt: Date.now() });
+    if(!legacyTracks.length && !legacyTitle && !legacyPlaylist) return;
+
+    // Older versions saved one tape in separate keys. Merge it into the matching
+    // newer tape even when the multi-tape library already exists.
+    let target = legacyTitle
+      ? library.find(t => (t.title || "").trim() === legacyTitle.trim())
+      : null;
+    if(!target && library.length === 0){
+      target = { id:"tape_" + Date.now(), title:legacyTitle, tracks:[], playlistId:legacyPlaylist, updatedAt:Date.now() };
+      library.push(target);
+    }
+    if(!target && legacyTracks.length){
+      target = { id:"tape_" + Date.now(), title:legacyTitle || "Recovered tape", tracks:[], playlistId:legacyPlaylist, updatedAt:Date.now() };
+      library.push(target);
+    }
+    if(target){
+      if(!Array.isArray(target.tracks)) target.tracks = [];
+      const seen = new Set(target.tracks.map(t => t.uri || (String(t.name||"")+"|"+String(t.artist||"")+"|"+String(t.type||""))));
+      legacyTracks.forEach(t=>{
+        const key = t.uri || (String(t.name||"")+"|"+String(t.artist||"")+"|"+String(t.type||""));
+        if(!seen.has(key)){ target.tracks.push(t); seen.add(key); }
+      });
+      if(!target.playlistId && legacyPlaylist) target.playlistId = legacyPlaylist;
+      target.updatedAt = Date.now();
       saveLibrary(library);
+      // Remove legacy copies only after the merged library has been written.
+      localStorage.removeItem(LEGACY_TRACKS);
+      localStorage.removeItem(LEGACY_TITLE);
+      localStorage.removeItem(LEGACY_PLAYLIST);
     }
   }
   migrateLegacyIfNeeded();
