@@ -811,8 +811,51 @@
     }catch(e){ /* audio not available yet, ignore */ }
   }
   function playMechClunk(){ playClick(300,0.05); setTimeout(()=>playClick(220,0.06), 45); }
-  function playStopClick(){ playClick(500,0.04); }
-  function playKeyClick(){ playClick(1200,0.035); }
+  function playStopClick(){ playButtonClick(); }
+  function playKeyClick(){ playButtonClick(); }
+  function playButtonClick(){
+    try{
+      const ctx = ac();
+      const t = ctx.currentTime;
+      // A weighty two-part mechanical switch: a sharp cap click and a low plastic thunk.
+      const size = Math.floor(ctx.sampleRate * 0.075);
+      const buffer = ctx.createBuffer(1,size,ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for(let i=0;i<size;i++){
+        const fade = Math.pow(1-i/size,3);
+        data[i] = (Math.random()*2-1) * fade;
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2400,t);
+      filter.frequency.exponentialRampToValueAtTime(420,t+0.065);
+      const snap = ctx.createGain();
+      snap.gain.setValueAtTime(0.0001,t);
+      snap.gain.exponentialRampToValueAtTime(0.85,t+0.004);
+      snap.gain.exponentialRampToValueAtTime(0.001,t+0.075);
+      noise.connect(filter).connect(snap).connect(ctx.destination);
+      noise.start(t); noise.stop(t+0.08);
+
+      const thump = ctx.createOscillator();
+      thump.type = "triangle";
+      thump.frequency.setValueAtTime(155,t);
+      thump.frequency.exponentialRampToValueAtTime(72,t+0.055);
+      const body = ctx.createGain();
+      body.gain.setValueAtTime(0.0001,t);
+      body.gain.exponentialRampToValueAtTime(0.48,t+0.003);
+      body.gain.exponentialRampToValueAtTime(0.001,t+0.085);
+      thump.connect(body).connect(ctx.destination);
+      thump.start(t); thump.stop(t+0.09);
+    }catch(e){}
+  }
+
+  // One consistent, prominent mechanical click for every interactive button.
+  document.addEventListener("click",(e)=>{
+    const control = e.target.closest("button,.key,.choice-btn,.tape-case,.new-tape-case");
+    if(control && !control.disabled) playButtonClick();
+  },true);
   function playTapeWhir(reverse){
     try{
       const ctx = ac();
@@ -1176,13 +1219,13 @@
     shelf.innerHTML = html;
     shelf.querySelectorAll(".tape-case").forEach(el=>{
       el.addEventListener("click", ()=>{
-        playMechClunk();
+        
         loadTape(el.dataset.id);
         showTapeTracks();
       });
     });
     document.getElementById("newTapeCase").addEventListener("click", ()=>{
-      playMechClunk();
+      
       startNewTape();
     });
   }
@@ -1197,7 +1240,7 @@
     document.getElementById("tracklistHeading").textContent = "TRACK LIST";
   }
   document.getElementById("backToTapes").addEventListener("click", ()=>{
-    playMechClunk();
+    
     showTapeShelf();
   });
 
@@ -1296,17 +1339,17 @@
   }
 
   document.getElementById("recordBtn").addEventListener("click", ()=>{
-    playMechClunk();
+    
     // old decks needed PLAY held down with REC -- animate that simultaneous press
     const playKey = document.getElementById("playBtn");
     playKey.classList.add("pressed");
     setTimeout(()=>playKey.classList.remove("pressed"), 220);
     openSheet();
   });
-  document.getElementById("sheetClose").addEventListener("click", ()=>{ playKeyClick(); closeSheet(); });
+  document.getElementById("sheetClose").addEventListener("click", ()=>{  closeSheet(); });
   sheetBackdrop.addEventListener("click", (e)=>{ if(e.target === sheetBackdrop) closeSheet(); });
-  document.getElementById("chooseSpotify").addEventListener("click", ()=>{ playKeyClick(); showSearchScreen(); });
-  document.getElementById("chooseVoice").addEventListener("click", ()=>{ playKeyClick(); showVoiceScreen(); });
+  document.getElementById("chooseSpotify").addEventListener("click", ()=>{  showSearchScreen(); });
+  document.getElementById("chooseVoice").addEventListener("click", ()=>{  showVoiceScreen(); });
 
   /* ---- spotify search ---- */
   function doSearchNow(){
@@ -1314,7 +1357,7 @@
     if(!q){ return; }
     runSearch(q);
   }
-  document.getElementById("searchGo").addEventListener("click", ()=>{ playKeyClick(); doSearchNow(); });
+  document.getElementById("searchGo").addEventListener("click", ()=>{  doSearchNow(); });
   searchInput.addEventListener("keydown", (e)=>{
     if(e.key === "Enter"){ e.preventDefault(); doSearchNow(); }
   });
@@ -1368,7 +1411,7 @@
       }).join("");
       searchResults.querySelectorAll(".add-btn").forEach(btn=>{
         btn.addEventListener("click", (e)=>{
-          playMechClunk();
+          
           const uri = e.currentTarget.dataset.uri;
           const name = e.currentTarget.dataset.name;
           const artist = e.currentTarget.dataset.artist;
@@ -1407,11 +1450,11 @@
 
   micBtn.addEventListener("click", async ()=>{
     if(mediaRecorder && mediaRecorder.state === "recording"){
-      playStopClick();
+      
       mediaRecorder.stop();
       return;
     }
-    playMechClunk();
+    
     try{
       mediaStream = await navigator.mediaDevices.getUserMedia({audio:true});
     }catch(e){
@@ -1450,10 +1493,10 @@
     }
   }
 
-  document.getElementById("voiceRedo").addEventListener("click", ()=>{ playKeyClick(); resetVoiceUI(); });
+  document.getElementById("voiceRedo").addEventListener("click", ()=>{  resetVoiceUI(); });
   document.getElementById("voiceSave").addEventListener("click", async ()=>{
     if(!lastVoiceBlob) return;
-    playMechClunk();
+    
     const reader = new FileReader();
     reader.onload = ()=>{
       const dataUrl = reader.result;
@@ -1554,7 +1597,7 @@
   }
 
   document.getElementById("playBtn").addEventListener("click", async ()=>{
-    playKeyClick();
+    
     const list = currentTape.tracks;
     if(currentIndex === -1 && list.length){ playFromIndex(0); return; }
     if(list[currentIndex] && list[currentIndex].type === "voice"){
@@ -1618,7 +1661,7 @@
         flashReels(true,direction>0?'spin-fast':'spin-rev');
         seekWithinCurrentTrack(direction);
         transportSeekTimer=setInterval(()=>seekWithinCurrentTrack(direction),350);
-        playKeyClick();
+        
       },280);
     });
     const finish=(e)=>{
@@ -1626,7 +1669,7 @@
       const wasHeld=transportHeld;
       stopTransportHold();
       if(!wasHeld){
-        playKeyClick();
+        
         if(direction>0){
           if(currentIndex<currentTape.tracks.length-1) playFromIndex(currentIndex+1);
         }else{
@@ -1642,7 +1685,7 @@
   bindTransportButton("ffBtn",1);
   bindTransportButton("rewindBtn",-1);
   document.getElementById("stopBtn").addEventListener("click", ()=>{
-    playStopClick();
+    
     if(player){ player.pause(); }
     if(localAudio){ localAudio.pause(); }
     stopVoiceRecordingIfActive();
