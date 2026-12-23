@@ -1569,7 +1569,6 @@
   // A quick tap changes tracks; holding either key scrubs within the current song.
   let transportHoldTimer = null;
   let transportSeekTimer = null;
-  let transportWhirTimer = null;
   let transportDirection = 0;
   let transportHeld = false;
   let transportPointerId = null;
@@ -1595,7 +1594,6 @@
   function stopTransportHold(){
     if(transportHoldTimer){ clearTimeout(transportHoldTimer); transportHoldTimer=null; }
     if(transportSeekTimer){ clearInterval(transportSeekTimer); transportSeekTimer=null; }
-    if(transportWhirTimer){ clearInterval(transportWhirTimer); transportWhirTimer=null; }
     if(transportHeld){
       transportHeld=false;
       flashReels(false);
@@ -1620,8 +1618,7 @@
         flashReels(true,direction>0?'spin-fast':'spin-rev');
         seekWithinCurrentTrack(direction);
         transportSeekTimer=setInterval(()=>seekWithinCurrentTrack(direction),350);
-        playTapeWhir(direction<0);
-        transportWhirTimer=setInterval(()=>playTapeWhir(direction<0),650);
+        playKeyClick();
       },280);
     });
     const finish=(e)=>{
@@ -1629,7 +1626,7 @@
       const wasHeld=transportHeld;
       stopTransportHold();
       if(!wasHeld){
-        playTapeWhir(direction<0);
+        playKeyClick();
         if(direction>0){
           if(currentIndex<currentTape.tracks.length-1) playFromIndex(currentIndex+1);
         }else{
