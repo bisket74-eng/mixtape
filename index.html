@@ -557,6 +557,32 @@
   }
   .empty-shelf{ color:#d8cdb0; font-size:12px; padding:10px 4px 4px; }
 
+  /* ---------- delete-track confirmation ---------- */
+  .delete-confirm-backdrop{
+    position:fixed; inset:0; z-index:80; display:none;
+    align-items:center; justify-content:center;
+    padding:22px; background:rgba(15,13,10,.68);
+  }
+  .delete-confirm-backdrop.open{ display:flex; }
+  .delete-confirm{
+    width:min(100%,340px); padding:22px 20px 18px;
+    border:1px solid #a89264; border-radius:13px;
+    background:linear-gradient(180deg,#f1e6ce,#d9c9a4);
+    color:#2b2016; box-shadow:0 12px 34px #0007;
+    text-align:center;
+  }
+  .delete-confirm h2{
+    margin:0 0 18px; font-family:'Special Elite',monospace;
+    font-size:16px; font-weight:400; line-height:1.4;
+  }
+  .delete-confirm-actions{ display:flex; gap:10px; }
+  .delete-confirm-actions button{
+    flex:1; border-radius:8px; padding:11px 8px;
+    font-family:'Special Elite',monospace; font-size:12px; cursor:pointer;
+  }
+  .delete-no{ border:1px solid #8e8065; background:#eee3ca; color:#3c3020; }
+  .delete-yes{ border:1px solid #8f3418; background:#a94327; color:#fff5e5; }
+
   /* ---------- record-choice sheet ---------- */
   .sheet-backdrop{ position:fixed; inset:0; background:rgba(20,18,14,0.6); display:none; align-items:flex-end; z-index:50; }
   .sheet-backdrop.open{ display:flex; }
@@ -701,6 +727,17 @@
           </div>
           <div id="trackList"></div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE TRACK CONFIRMATION -->
+  <div class="delete-confirm-backdrop" id="deleteConfirmBackdrop" role="dialog" aria-modal="true" aria-labelledby="deleteConfirmTitle">
+    <div class="delete-confirm">
+      <h2 id="deleteConfirmTitle">Delete song from this tape?</h2>
+      <div class="delete-confirm-actions">
+        <button class="delete-no" id="cancelDeleteTrack" type="button">No</button>
+        <button class="delete-yes" id="confirmDeleteTrack" type="button">Yes</button>
       </div>
     </div>
   </div>
@@ -1091,11 +1128,8 @@
     document.getElementById("counter").textContent = String(list.length * 37).padStart(3,"0");
     el.querySelectorAll(".track-remove").forEach(btn=>{
       btn.addEventListener("click", (e)=>{
-        const i = Number(e.currentTarget.dataset.i);
-        currentTape.tracks.splice(i,1);
-        if(currentIndex===i) currentIndex=-1;
-        else if(currentIndex>i) currentIndex--;
-        persistCurrentTape(); renderTracks(); renderShelf();
+        pendingDeleteTrackIndex = Number(e.currentTarget.dataset.i);
+        document.getElementById("deleteConfirmBackdrop").classList.add("open");
       });
     });
     el.querySelectorAll(".track-play").forEach(btn=>{
@@ -1105,6 +1139,27 @@
       });
     });
   }
+
+  let pendingDeleteTrackIndex = null;
+  function closeDeleteConfirmation(){
+    document.getElementById("deleteConfirmBackdrop").classList.remove("open");
+    pendingDeleteTrackIndex = null;
+  }
+  document.getElementById("cancelDeleteTrack").addEventListener("click", closeDeleteConfirmation);
+  document.getElementById("deleteConfirmBackdrop").addEventListener("click", (e)=>{
+    if(e.target === e.currentTarget) closeDeleteConfirmation();
+  });
+  document.getElementById("confirmDeleteTrack").addEventListener("click", ()=>{
+    const i = pendingDeleteTrackIndex;
+    if(i === null || !currentTape.tracks[i]){ closeDeleteConfirmation(); return; }
+    currentTape.tracks.splice(i,1);
+    if(currentIndex===i) currentIndex=-1;
+    else if(currentIndex>i) currentIndex--;
+    persistCurrentTape();
+    renderTracks();
+    renderShelf();
+    closeDeleteConfirmation();
+  });
 
   function renderShelf(){
     const shelf = document.getElementById("shelf");
