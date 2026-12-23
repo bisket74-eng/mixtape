@@ -1143,7 +1143,7 @@
       return;
     }
     try{
-      const qs = "q=" + encodeURIComponent(q) + "&type=track&limit=12";
+      const qs = "q=" + encodeURIComponent(q) + "&type=track&limit=10";
       const res = await fetch("https://api.spotify.com/v1/search?" + qs, {
         headers: {"Authorization":"Bearer "+token}
       });
