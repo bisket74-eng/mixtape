@@ -396,11 +396,32 @@
   .now-playing .track-name{ font-weight:600; }
   .hint{ text-align:center; color:#5c5d59aa; font-size:11px; margin-top:8px; }
 
-  /* ---------- tracklist ---------- */
-  .tracklist{ width:100%; margin-top:18px; }
+  /* ---------- tape shelf / selected tape tracklist ---------- */
+  .collection-panel{ width:100%; margin-top:22px; }
+  .library{ width:100%; margin-top:0; }
+  .tracklist{ width:100%; margin-top:0; }
+  .tracklist-heading{
+    display:flex; align-items:center; justify-content:space-between;
+    gap:10px; margin-bottom:8px;
+  }
   .tracklist-title{
     font-family:'Special Elite', monospace; font-size:12px;
-    color:#4a4b47; letter-spacing:0.5px; margin-bottom:8px; padding-left:2px;
+    color:#4a4b47; letter-spacing:0.5px; margin:0; padding-left:2px;
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .back-to-tapes{
+    flex:0 0 auto; border:1px solid #777872; border-radius:7px;
+    background:linear-gradient(180deg,#e4e4e0,#bfc0bb);
+    color:#3c3d39; padding:8px 10px;
+    font-family:'Special Elite',monospace; font-size:10px;
+    cursor:pointer; box-shadow:0 2px 3px #0002;
+  }
+  .back-to-tapes:active{ transform:translateY(1px); }
+  .tape-track-view{
+    background:linear-gradient(180deg,#d6d6d1,#bfc0bb);
+    border:1px solid #8d8e89; border-radius:10px;
+    padding:12px 10px 8px;
+    box-shadow:inset 0 2px 5px #0002, 0 3px 8px #0002;
   }
   .track-row{
     display:flex; align-items:center; gap:10px;
@@ -615,16 +636,21 @@
     <div class="now-playing" id="nowPlaying">nothing recorded yet</div>
     <div class="hint">tap ● to record a song off Spotify or your own voice</div>
 
-    <div class="tracklist">
-      <div class="tracklist-title">TRACKLIST</div>
-      <div id="trackList"></div>
-    </div>
+    <div class="collection-panel">
+      <div class="library" id="tapeShelfView">
+        <div class="library-title">◆ YOUR TAPES</div>
+        <div class="shelf-wrap">
+          <div class="shelf" id="shelf"></div>
+          <div class="shelf-board"></div>
+        </div>
+      </div>
 
-    <div class="library">
-      <div class="library-title">◆ YOUR TAPES</div>
-      <div class="shelf-wrap">
-        <div class="shelf" id="shelf"></div>
-        <div class="shelf-board"></div>
+      <div class="tracklist tape-track-view" id="tapeTrackView" style="display:none;">
+        <div class="tracklist-heading">
+          <div class="tracklist-title" id="tracklistHeading">TRACKLIST</div>
+          <button class="back-to-tapes" id="backToTapes" type="button">← YOUR TAPES</button>
+        </div>
+        <div id="trackList"></div>
       </div>
     </div>
   </div>
@@ -951,6 +977,10 @@
     currentTape.title = titleInput.value;
     persistCurrentTape();
     renderShelf();
+    const heading = document.getElementById("tracklistHeading");
+    if(heading && document.getElementById("tapeTrackView").style.display !== "none"){
+      heading.textContent = "TRACKLIST · " + ((currentTape.title && currentTape.title.trim()) || "untitled tape");
+    }
   });
 
   function renderTracks(){
@@ -1005,6 +1035,7 @@
       el.addEventListener("click", ()=>{
         playMechClunk();
         loadTape(el.dataset.id);
+        showTapeTracks();
       });
     });
     document.getElementById("newTapeCase").addEventListener("click", ()=>{
@@ -1012,6 +1043,21 @@
       startNewTape();
     });
   }
+
+  function showTapeShelf(){
+    document.getElementById("tapeShelfView").style.display = "block";
+    document.getElementById("tapeTrackView").style.display = "none";
+  }
+  function showTapeTracks(){
+    document.getElementById("tapeShelfView").style.display = "none";
+    document.getElementById("tapeTrackView").style.display = "block";
+    const label = (currentTape.title && currentTape.title.trim()) || "untitled tape";
+    document.getElementById("tracklistHeading").textContent = "TRACKLIST · " + label;
+  }
+  document.getElementById("backToTapes").addEventListener("click", ()=>{
+    playMechClunk();
+    showTapeShelf();
+  });
 
   function loadTape(id){
     const t = library.find(x=>x.id===id);
@@ -1035,6 +1081,7 @@
     renderCurrentTapeHeader();
     renderTracks();
     renderShelf();
+    showTapeTracks();
     document.getElementById("nowPlaying").textContent = "fresh tape loaded";
   }
 
