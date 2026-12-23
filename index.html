@@ -1370,7 +1370,11 @@
     if(player){ player.pause().catch(()=>{}); }
     if(localAudio){ localAudio.pause(); localAudio.currentTime=0; }
     localAudio = new Audio(t.dataUrl);
-    localAudio.onended = ()=>{ isPlaying=false; updatePlayIcon(); };
+    localAudio.onended = ()=>{
+      isPlaying=false; updatePlayIcon();
+      const next=currentTape.tracks.indexOf(t)+1;
+      if(next<currentTape.tracks.length) playFromIndex(next);
+    };
     localAudio.onplay = ()=>{ isPlaying=true; updatePlayIcon(); };
     localAudio.onpause = ()=>{ isPlaying=false; updatePlayIcon(); };
     localAudio.play();
@@ -1741,6 +1745,8 @@
       volume: 0.9
     });
     player.addListener("ready", ({device_id}) => { deviceId = device_id; });
+    let lastSpotifyTrackUri = null;
+    let advancingAtEnd = false;
     player.addListener("player_state_changed", state => {
       if(!state) return;
       isPlaying = !state.paused;
@@ -1749,8 +1755,24 @@
       reels.forEach(r => { r.className = 'reel' + (isPlaying ? ' spin' : ''); });
       const track = state.track_window.current_track;
       if(track){
+        const matchIndex=currentTape.tracks.findIndex(t=>t.type==="spotify" && t.uri===track.uri);
+        if(matchIndex>=0 && matchIndex!==currentIndex){
+          currentIndex=matchIndex;
+          renderTracks();
+        }
+        lastSpotifyTrackUri=track.uri;
         document.getElementById("nowPlaying").innerHTML =
           `now playing: <span class="track-name">${escapeHtml(track.name)}</span> — ${escapeHtml(track.artists.map(a=>a.name).join(", "))}`;
+      }
+      // Spotify's Web Playback SDK pauses at the end of a single queued segment.
+      // If a voice memo follows, continue into it automatically.
+      if(state.paused && state.duration>0 && state.position>=state.duration-450 && !advancingAtEnd){
+        const idx=currentTape.tracks.findIndex(t=>t.type==="spotify" && t.uri===lastSpotifyTrackUri);
+        const next=idx+1;
+        if(idx>=0 && next<currentTape.tracks.length && currentTape.tracks[next].type==="voice"){
+          advancingAtEnd=true;
+          setTimeout(()=>{ advancingAtEnd=false; playFromIndex(next); },80);
+        }
       }
     });
     player.connect();
@@ -1778,10 +1800,14 @@
     if(t.type === "voice"){ playVoiceMemo(t); return; }
     if(!deviceId) return;
     const token = await getValidToken();
+    // Queue the consecutive Spotify tracks as one Spotify playback sequence.
+    // Stop the queue at a voice memo so the local recording can take over cleanly.
+    const uris=[];
+    for(let n=i;n<list.length && list[n].type==="spotify";n++) uris.push(list[n].uri);
     await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${deviceId}`, {
       method:"PUT",
       headers:{"Authorization":"Bearer "+token, "Content-Type":"application/json"},
-      body: JSON.stringify({uris:[t.uri]})
+      body: JSON.stringify({uris})
     });
   }
 
